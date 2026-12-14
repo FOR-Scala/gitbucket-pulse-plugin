@@ -1,0 +1,148 @@
+@(summary: gitbucket.pulse.model.PulseSummary,
+  period: gitbucket.pulse.model.PulsePeriod,
+  repository: gitbucket.core.service.RepositoryService.RepositoryInfo
+)(implicit context: gitbucket.core.controller.Context)
+@import gitbucket.core.view.helpers
+@import gitbucket.pulse.model.PulsePeriod
+
+@pulseList(title: String, total: Int, items: Seq[gitbucket.pulse.model.PulseItem], kind: String) = {
+  @if(items.nonEmpty) {
+    <h4>@title <span class="muted">(@total)</span></h4>
+    <ul class="list-unstyled">
+      @items.map { item =>
+        <li class="border-top" style="padding: 6px 0;">
+          <a href="@helpers.url(repository)/@kind/@item.issueId">#@item.issueId @item.title</a>
+          <div class="muted">@item.userName &middot; @helpers.datetime(item.date)</div>
+        </li>
+      }
+    </ul>
+    @if(total > items.size) {
+      <p class="muted">and @{total - items.size} more</p>
+    }
+  }
+}
+
+@gitbucket.core.html.main(s"Pulse - ${repository.owner}/${repository.name}", Some(repository)) {
+  @gitbucket.core.html.menu("pulse", repository) {
+    <div class="pull-right">
+      <div class="btn-group">
+        @PulsePeriod.values.map { p =>
+          <a href="@helpers.url(repository)/pulse?period=@p.key"
+             class="btn btn-default btn-sm @if(p == period){active}">@p.label</a>
+        }
+      </div>
+    </div>
+    <h2>Pulse</h2>
+    <p class="muted">
+      Activity from @helpers.datetime(summary.since) to @helpers.datetime(summary.until)
+    </p>
+
+    <div class="panel panel-default">
+      <div class="panel-heading">
+        <span class="octicon octicon-git-commit"></span>
+        @if(summary.commitError.isDefined) {
+          Commit activity
+        } else {
+          <span class="strong">@summary.commits.authors</span> authors pushed
+          <span class="strong">@summary.commits.count@if(summary.commits.capped){+}</span> commits to
+          <span class="label label-default">@summary.defaultBranch</span>
+          @if(summary.commits.capped) {
+            @defining(gitbucket.pulse.service.PulseCommitStats.MaxCommits) { maxCommits =>
+              <span class="label label-warning"
+                    title="Only the newest @maxCommits commits of the period are counted">
+                capped at @maxCommits commits
+              </span>
+            }
+          }
+        }
+      </div>
+      <div class="panel-body">
+        @summary.commitError match {
+          case Some(message) => {
+            <div class="alert alert-warning" role="alert">
+              <span class="octicon octicon-alert"></span> @message
+            </div>
+          }
+          case None => {
+            @if(summary.commits.count == 0) {
+              <span class="muted">No commits in this period.</span>
+            } else {
+              <div class="row">
+                <div class="col-md-3">
+                  <div class="strong">@summary.commits.filesChanged</div>
+                  <div class="muted">files changed</div>
+                </div>
+                <div class="col-md-3">
+                  <div class="strong text-success">+@summary.commits.additions</div>
+                  <div class="muted">additions</div>
+                </div>
+                <div class="col-md-3">
+                  <div class="strong text-danger">-@summary.commits.deletions</div>
+                  <div class="muted">deletions</div>
+                </div>
+                <div class="col-md-3">
+                  <div class="strong">@summary.commits.authors</div>
+                  <div class="muted">authors</div>
+                </div>
+              </div>
+            }
+          }
+        }
+      </div>
+    </div>
+
+    @if(repository.repository.options.issuesOption != "DISABLE") {
+      <div class="row">
+        <div class="col-md-6">
+          <div class="panel panel-default">
+            <div class="panel-heading">
+              <span class="octicon octicon-git-pull-request"></span> Active pull requests
+            </div>
+            <div class="panel-body">
+              <p>
+                <span class="strong">@summary.pullRequests.opened</span> opened &middot;
+                <span class="strong">@summary.pullRequests.merged</span> merged &middot;
+                <span class="strong">@summary.pullRequests.openActive</span> open and active
+              </p>
+              @pulseList("Merged", summary.pullRequests.merged, summary.pullRequests.mergedItems, "pull")
+              @pulseList("Opened", summary.pullRequests.opened, summary.pullRequests.openedItems, "pull")
+            </div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="panel panel-default">
+            <div class="panel-heading">
+              <span class="octicon octicon-issue-opened"></span> Active issues
+            </div>
+            <div class="panel-body">
+              <p>
+                <span class="strong">@summary.issues.opened</span> opened &middot;
+                <span class="strong">@summary.issues.closed</span> closed
+              </p>
+              @pulseList("Opened", summary.issues.opened, summary.issues.openedItems, "issues")
+              @pulseList("Closed", summary.issues.closed, summary.issues.closedItems, "issues")
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if(summary.contributors.nonEmpty) {
+      <div class="panel panel-default">
+        <div class="panel-heading">
+          <span class="octicon octicon-person"></span> Contributors
+        </div>
+        <div class="panel-body">
+          <ul class="list-unstyled">
+            @summary.contributors.map { contributor =>
+              <li>
+                <span class="strong">@contributor.name</span>
+                <span class="muted">(@contributor.commits commits)</span>
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    }
+  }
+}
